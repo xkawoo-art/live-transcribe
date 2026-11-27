@@ -200,17 +200,28 @@ class _SettingsPageState extends State<SettingsPage> {
                     (v) => s.analysisSeconds = v.seconds),
                 const SizedBox(height: 16),
                 Text('分析同翻譯', style: Theme.of(context).textTheme.titleMedium),
-                if (!cloud)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Text('離線模式用本機模型（Qwen2.5 3B）做重點、總結同翻譯。第一次用會下載約 2 GB，之後唔使上網。'),
+                if (!cloud) ...[
+                  _dropdown('用你部機邊個 AI', s.textProvider.isLocal ? s.textProvider : TextProviderKind.local,
+                      TextProviderKind.localKinds, (v) => v.label, (v) => s.textProvider = v),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(switch (s.textProvider) {
+                      TextProviderKind.ollama => '用你部機已經裝咗嘅 Ollama。App 會自動用第一個模型，或者喺下面填模型名。唔使帳戶，唔使上網。',
+                      TextProviderKind.lmStudio => '用你部機已經裝咗嘅 LM Studio（要開「Local Server」）。唔使帳戶，唔使上網。',
+                      _ => '用 App 內置嘅本機 AI（Qwen2.5 3B）。第一次用會下載約 2 GB，之後唔使上網。',
+                    }),
                   ),
+                  if (s.textProvider == TextProviderKind.ollama || s.textProvider == TextProviderKind.lmStudio)
+                    _field('模型名稱（留空自動揀）', _models[s.textProvider]!),
+                ],
                 if (cloud) ...[
                   _dropdown('邊個 AI 負責分析同翻譯', s.textProvider, TextProviderKind.values, (v) => v.label,
                       (v) => s.textProvider = v),
                   if (s.textProvider == TextProviderKind.openRouter) _openRouterCard(s),
-                  if (s.textProvider != TextProviderKind.local && s.textProvider != TextProviderKind.openRouter)
+                  if (!s.textProvider.isLocal && s.textProvider != TextProviderKind.openRouter)
                     _field('模型名稱（留空用預設）', _models[s.textProvider]!, hint: s.textProvider.defaultModel),
+                  if (s.textProvider == TextProviderKind.ollama || s.textProvider == TextProviderKind.lmStudio)
+                    _field('模型名稱（留空自動揀）', _models[s.textProvider]!),
                   const SizedBox(height: 8),
                   ExpansionTile(
                     tilePadding: EdgeInsets.zero,

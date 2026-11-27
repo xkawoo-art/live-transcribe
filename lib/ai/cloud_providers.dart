@@ -64,7 +64,10 @@ class OpenAICompatibleProvider extends TextProvider {
     required this.endpoint,
     required this.apiKey,
     required this.model,
+    this.maxChars = 100000,
   });
+
+  final int maxChars;
 
   factory OpenAICompatibleProvider.openAI({required String apiKey, required String model}) =>
       OpenAICompatibleProvider(
@@ -90,6 +93,10 @@ class OpenAICompatibleProvider extends TextProvider {
         model: model,
       );
 
+  /// 用戶部機已經裝咗嘅本機 AI（OpenAI 格式 API，唔使 key）。
+  factory OpenAICompatibleProvider.localServer({required String name, required String baseUrl, required String model}) =>
+      OpenAICompatibleProvider(name: name, endpoint: '$baseUrl/v1/chat/completions', apiKey: 'local', model: model, maxChars: 6000);
+
   final String name;
   final String endpoint;
   final String apiKey;
@@ -99,7 +106,7 @@ class OpenAICompatibleProvider extends TextProvider {
   String get label => '$name（$model）';
 
   @override
-  int get maxInputChars => 100000;
+  int get maxInputChars => maxChars;
 
   @override
   Future<String> complete({required String system, required String user, Quality quality = Quality.fast}) async {

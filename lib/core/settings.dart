@@ -43,7 +43,9 @@ enum SpeechSource {
 /// 邊個負責分析同翻譯。
 enum TextProviderKind {
   openRouter('登入 OpenRouter（一個帳戶用晒四個 AI）', 'openrouter', 'anthropic/claude-opus-5.5'),
-  local('本機模型（離線）', null, 'qwen2.5-3b'),
+  local('內置本機 AI（離線）', null, 'qwen2.5-3b'),
+  ollama('你部機嘅 Ollama（離線）', null, ''),
+  lmStudio('你部機嘅 LM Studio（離線）', null, ''),
   claude('Claude（Anthropic）', 'anthropic', 'claude-opus-5-5'),
   openAI('ChatGPT（OpenAI）', 'openai', 'gpt-5-mini'),
   gemini('Gemini（Google）', 'gemini', 'gemini-2.5-flash'),
@@ -53,6 +55,11 @@ enum TextProviderKind {
   final String label;
   final String? keyName;
   final String defaultModel;
+
+  /// 喺部機度行、唔使帳戶嘅選項。
+  bool get isLocal => this == local || this == ollama || this == lmStudio;
+
+  static List<TextProviderKind> get localKinds => values.where((k) => k.isLocal).toList();
 }
 
 /// 登入 OpenRouter 之後可以揀用邊個 AI。模型名可能會變，設定入面可以改。
@@ -107,7 +114,8 @@ class AppSettings {
 
   /// 未開 AI 模式就永遠用本機。
   SpeechSource get effectiveSpeechSource => aiEnabled ? speechSource : SpeechSource.onDevice;
-  TextProviderKind get effectiveTextProvider => aiEnabled ? textProvider : TextProviderKind.local;
+  TextProviderKind get effectiveTextProvider =>
+      aiEnabled || textProvider.isLocal ? textProvider : TextProviderKind.local;
 
   static T _enum<T extends Enum>(List<T> values, String? name, T fallback) {
     for (final v in values) {
