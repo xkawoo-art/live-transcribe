@@ -1,0 +1,71 @@
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Zip Windows app
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath LiveTranscribe-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiveTranscribe-Windows
+          path: LiveTranscribe-Windows.zip
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      - run: flutter build macos --release
+      - name: Zip Mac app
+        run: |
+          cd build/macos/Build/Products/Release
+          ditto -c -k --keepParent live_transcribe.app "$GITHUB_WORKSPACE/LiveTranscribe-Mac.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiveTranscribe-Mac
+          path: LiveTranscribe-Mac.zip
+
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish download page (latest build)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: 最新版本
+          prerelease: true
+          make_latest: false
+          body: |
+            即時逐字稿最新 build。
+            Windows：下載 LiveTranscribe-Windows.zip，解壓後撳 live_transcribe.exe。
+            Mac：下載 LiveTranscribe-Mac.zip，解壓後右撳 App 揀「打開」（未簽名）。
+          files: dist/*.zip

@@ -1,0 +1,250 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../ai/openrouter_login.dart';
+
+import '../core/settings.dart';
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  AppSettings? _s;
+  bool _openRouterSignedIn = false;
+  bool _signingIn = false;
+  final Map<String, TextEditingController> _keys = {
+    'anthropic': TextEditingController(),
+    'openai': TextEditingController(),
+    'gemini': TextEditingController(),
+    'deepseek': TextEditingController(),
+  };
+  final Map<TextProviderKind, TextEditingController> _models = {
+    for (final k in TextProviderKind.values) k: TextEditingController(),
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final s = await AppSettings.load();
+    for (final e in _keys.entries) {
+      e.value.text = await ApiKeys.read(e.key) ?? '';
+    }
+    for (final e in _models.entries) {
+      e.value.text = s.models[e.key] ?? '';
+    }
+    _openRouterSignedIn = ((await ApiKeys.read('openrouter')) ?? '').isNotEmpty;
+    if (mounted) setState(() => _s = s);
+  }
+
+  Future<void> _save() async {
+    final s = _s;
+    if (s == null) return;
+    for (final e in _models.entries) {
+      s.models[e.key] = e.value.text;
+    }
+    await s.save();
+    for (final e in _keys.entries) {
+      await ApiKeys.write(e.key, e.value.text);
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已儲存')));
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in [..._keys.values, ..._models.values]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Widget _dropdown<T extends Enum>(String label, T value, List<T> values, String Function(T) text, void Function(T) onChanged) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: DropdownButtonFormField<T>(
+        initialValue: value,
+        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+        items: [for (final v in values) DropdownMenuItem(value: v, child: Text(text(v)))],
+        onChanged: (v) {
+          if (v != null) setState(() => onChanged(v));
+        },
+      ),
+    );
+  }
+
+  Widget _field(String label, TextEditingController c, {bool secret = false, String? hint}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: TextField(
+          controller: c,
+          obscureText: secret,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: InputDecoration(labelText: label, hintText: hint, border: const OutlineInputBorder()),
+        ),
+      );
+
+  Widget _keyField(String label, String name, String getKeyUrl) => Row(
+        children: [
+          Expanded(child: _field(label, _keys[name]!, secret: true)),
+          TextButton(
+            onPressed: () => launchUrl(Uri.parse(getKeyUrl), mode: LaunchMode.externalApplication),
+            child: const Text('攞 key'),
+          ),
+        ],
+      );
+
+  Future<void> _signInOpenRouter() async {
+    setState(() => _signingIn = true);
+    try {
+      final key = await OpenRouterLogin.signIn();
+      await ApiKeys.write('openrouter', key);
+      if (mounted) setState(() => _openRouterSignedIn = true);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => _signingIn = false);
+    }
+  }
+
+  Future<void> _signOutOpenRouter() async {
+    await ApiKeys.write('openrouter', '');
+    if (mounted) setState(() => _openRouterSignedIn = false);
+  }
+
+  Widget _openRouterCard(AppSettings s) {
+    final controller = _models[TextProviderKind.openRouter]!;
+    final current = OpenRouterModel.values.where((m) => m.slug == (controller.text.isEmpty ? TextProviderKind.openRouter.defaultModel : controller.text));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_openRouterSignedIn ? '已登入 OpenRouter' : '未登入',
+                style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 4),
+            const Text('用你自己嘅 OpenRouter 帳戶登入，一個帳戶就用得 Claude、ChatGPT、Gemini、DeepSeek。'
+                '費用喺你嘅 OpenRouter 餘額扣，可以喺 OpenRouter 設上限。'),
+            const SizedBox(height: 8),
+            Row(children: [
+              if (!_openRouterSignedIn)
+                FilledButton.icon(
+                  onPressed: _signingIn ? null : _signInOpenRouter,
+                  icon: const Icon(Icons.login),
+                  label: Text(_signingIn ? '請喺瀏覽器完成登入…' : '登入 OpenRouter'),
+                )
+              else
+                OutlinedButton(onPressed: _signOutOpenRouter, child: const Text('登出')),
+            ]),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<OpenRouterModel>(
+              initialValue: current.isEmpty ? null : current.first,
+              decoration: const InputDecoration(labelText: '用邊個 AI', border: OutlineInputBorder()),
+              items: [for (final m in OpenRouterModel.values) DropdownMenuItem(value: m, child: Text(m.label))],
+              onChanged: (m) {
+                if (m != null) setState(() => controller.text = m.slug);
+              },
+            ),
+            _field('模型名稱（進階，可以改）', controller, hint: TextProviderKind.openRouter.defaultModel),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _s;
+    final cloud = s?.aiEnabled ?? false;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('設定'),
+        actions: [TextButton(onPressed: _save, child: const Text('儲存'))],
+      ),
+      body: s == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Card(
+                  child: SwitchListTile(
+                    title: const Text('AI 模式（AI Empower）'),
+                    subtitle: Text(cloud
+                        ? '開咗：可以用 Claude、ChatGPT、Gemini、DeepSeek，需要你自己嘅 API key。'
+                        : '關咗：全部喺部機做，唔使上網，唔使任何帳戶。'),
+                    value: cloud,
+                    onChanged: (v) => setState(() => s.aiEnabled = v),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text('錄音', style: Theme.of(context).textTheme.titleMedium),
+                _dropdown('講嘢語言', s.language, SpeechLanguage.values, (v) => v.label, (v) => s.language = v),
+                _dropdown('翻譯成', s.translationTarget, TranslationTarget.values, (v) => v.label,
+                    (v) => s.translationTarget = v),
+                if (cloud)
+                  _dropdown('邊個負責聽（語音轉文字）', s.speechSource, SpeechSource.values, (v) => v.label,
+                      (v) => s.speechSource = v),
+                if (!cloud || s.speechSource == SpeechSource.onDevice)
+                  _dropdown('本機語音模型', s.whisperSize, WhisperSize.values, (v) => v.label, (v) => s.whisperSize = v),
+                _dropdown('幾耐更新一次重點', _Interval.of(s.analysisSeconds), _Interval.values, (v) => v.label,
+                    (v) => s.analysisSeconds = v.seconds),
+                const SizedBox(height: 16),
+                Text('分析同翻譯', style: Theme.of(context).textTheme.titleMedium),
+                if (!cloud)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text('離線模式用本機模型（Qwen2.5 3B）做重點、總結同翻譯。第一次用會下載約 2 GB，之後唔使上網。'),
+                  ),
+                if (cloud) ...[
+                  _dropdown('邊個 AI 負責分析同翻譯', s.textProvider, TextProviderKind.values, (v) => v.label,
+                      (v) => s.textProvider = v),
+                  if (s.textProvider == TextProviderKind.openRouter) _openRouterCard(s),
+                  if (s.textProvider != TextProviderKind.local && s.textProvider != TextProviderKind.openRouter)
+                    _field('模型名稱（留空用預設）', _models[s.textProvider]!, hint: s.textProvider.defaultModel),
+                  const SizedBox(height: 8),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('進階：直接用各家嘅 API key'),
+                    subtitle: const Text('唔想用 OpenRouter，或者要用 ChatGPT／Gemini 聽聲，就喺度填。'),
+                    children: [
+                      _keyField('Claude（Anthropic）', 'anthropic', 'https://console.anthropic.com/settings/keys'),
+                      _keyField('ChatGPT（OpenAI）', 'openai', 'https://platform.openai.com/api-keys'),
+                      _keyField('Gemini（Google，有免費額度）', 'gemini', 'https://aistudio.google.com/apikey'),
+                      _keyField('DeepSeek', 'deepseek', 'https://platform.deepseek.com/api_keys'),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('用雲端 AI 時，文字（揀雲端語音就連聲音）會傳去嗰間公司。費用由你自己嘅帳戶付。'
+                        'DeepSeek 嘅伺服器喺中國，敏感內容請小心。'),
+                  ),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+enum _Interval {
+  s30('每 30 秒', 30),
+  s60('每 1 分鐘', 60),
+  s120('每 2 分鐘', 120),
+  s300('每 5 分鐘', 300);
+
+  const _Interval(this.label, this.seconds);
+  final String label;
+  final int seconds;
+
+  static _Interval of(int seconds) =>
+      values.firstWhere((v) => v.seconds == seconds, orElse: () => _Interval.s60);
+}
