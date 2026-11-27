@@ -28,9 +28,22 @@ jobs:
         with:
           name: LiveTranscribe-Windows
           path: LiveTranscribe-Windows.zip
+      - name: Publish to download page
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: 最新版本
+          prerelease: true
+          make_latest: false
+          body: |
+            即時逐字稿最新 build。
+            Windows：下載 LiveTranscribe-Windows.zip，解壓後撳 live_transcribe.exe。
+            Mac：下載 LiveTranscribe-Mac.zip，解壓後右撳 App 揀「打開」（未簽名）。
+          files: LiveTranscribe-Windows.zip
 
   macos:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -48,16 +61,7 @@ jobs:
         with:
           name: LiveTranscribe-Mac
           path: LiveTranscribe-Mac.zip
-
-  release:
-    needs: [windows, macos]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Publish download page (latest build)
+      - name: Publish to download page
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -68,4 +72,5 @@ jobs:
             即時逐字稿最新 build。
             Windows：下載 LiveTranscribe-Windows.zip，解壓後撳 live_transcribe.exe。
             Mac：下載 LiveTranscribe-Mac.zip，解壓後右撳 App 揀「打開」（未簽名）。
-          files: dist/*.zip
+          files: LiveTranscribe-Mac.zip
+
