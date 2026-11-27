@@ -82,7 +82,10 @@ class CloudSpeechEngine implements SpeechEngine {
       ..fields['model'] = 'gpt-4o-transcribe'
       ..files.add(http.MultipartFile.fromBytes('file', wav, filename: 'chunk.wav'));
     if (language.prompt != null) req.fields['prompt'] = language.prompt!;
-    if (language == SpeechLanguage.english) req.fields['language'] = 'en';
+    // 中文同自動偵測唔指定語言，其他語言（英、法、德、西、越、印尼、馬來）就指定。
+    if (language.whisperCode != 'zh' && language.whisperCode != 'auto') {
+      req.fields['language'] = language.whisperCode;
+    }
     final res = await http.Response.fromStream(await req.send());
     if (res.statusCode != 200) {
       throw Exception('OpenAI 語音錯誤 ${res.statusCode}: ${res.body}');

@@ -8,7 +8,14 @@ enum SpeechLanguage {
   cantonese('廣東話', 'zh', '以下係廣東話對話嘅逐字稿，用繁體中文書寫，保留口語。'),
   mandarinTraditional('國語（繁體）', 'zh', '以下是國語對話的逐字稿，使用繁體中文。'),
   mandarinSimplified('普通话（简体）', 'zh', '以下是普通话对话的逐字稿，使用简体中文。'),
+  taiwanese('台語', 'zh', '以下是台語對話的逐字稿，盡量用台文漢字書寫。'),
   english('英文', 'en', null),
+  french('法文', 'fr', null),
+  german('德文', 'de', null),
+  spanish('西班牙文', 'es', null),
+  vietnamese('越南文', 'vi', null),
+  indonesian('印尼文', 'id', null),
+  malay('馬來文', 'ms', null),
   auto('自動偵測', 'auto', null);
 
   const SpeechLanguage(this.label, this.whisperCode, this.prompt);
@@ -24,7 +31,14 @@ enum TranslationTarget {
   traditionalChinese('繁體中文'),
   simplifiedChinese('簡體中文'),
   japanese('日文'),
-  korean('韓文');
+  korean('韓文'),
+  french('法文'),
+  german('德文'),
+  spanish('西班牙文'),
+  vietnamese('越南文'),
+  indonesian('印尼文'),
+  malay('馬來文'),
+  taiwanese('台語（台文漢字）');
 
   const TranslationTarget(this.label);
   final String label;
