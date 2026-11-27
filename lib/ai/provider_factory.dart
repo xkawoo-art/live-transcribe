@@ -40,10 +40,10 @@ class ProviderFactory {
     return k;
   }
 
-  static Future<SpeechEngine> speech(AppSettings s) async {
+  static Future<SpeechEngine> speech(AppSettings s, {void Function(double)? onDownloadProgress}) async {
     switch (s.effectiveSpeechSource) {
       case SpeechSource.onDevice:
-        return WhisperEngine(language: s.language, size: s.whisperSize);
+        return WhisperEngine(language: s.language, size: s.whisperSize, onDownloadProgress: onDownloadProgress);
       case SpeechSource.openAI:
         return CloudSpeechEngine(
           source: SpeechSource.openAI,

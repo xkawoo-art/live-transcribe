@@ -67,6 +67,14 @@ class _LivePageState extends State<LivePage> {
         children: [
           if (_c.error != null) _Banner(text: _c.error!, color: Theme.of(context).colorScheme.errorContainer),
           if (_c.aiWarning != null) _Banner(text: _c.aiWarning!, color: Theme.of(context).colorScheme.tertiaryContainer),
+          if (_c.speechDownload != null && _c.speechDownload! < 1)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Column(children: [
+                Text('下載語音模型 ${(100 * _c.speechDownload!).toStringAsFixed(0)}%（只係第一次，之後唔使）'),
+                LinearProgressIndicator(value: _c.speechDownload),
+              ]),
+            ),
           if (_c.modelDownload != null && _c.modelDownload! < 1)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

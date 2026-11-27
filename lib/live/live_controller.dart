@@ -26,6 +26,7 @@ class LiveController extends ChangeNotifier {
   String? error;
   String? aiWarning;
   double? modelDownload;
+  double? speechDownload;
 
   String transcript = '';
   final List<TranscriptSegment> segments = [];
@@ -73,7 +74,10 @@ class LiveController extends ChangeNotifier {
       if (!await _recorder.hasPermission()) {
         throw SetupException('冇咪高峰權限。請喺系統設定入面容許呢個 App 用咪高峰。');
       }
-      final engine = _engine = await ProviderFactory.speech(s);
+      final engine = _engine = await ProviderFactory.speech(s, onDownloadProgress: (p) => _set(() {
+            speechDownload = p;
+            status = p < 1 ? '下載語音模型 ${(p * 100).toStringAsFixed(0)}%（只係第一次）' : '載入語音模型中…';
+          }));
 
       // AI 未設定好都照樣可以錄音同轉文字，只係冇重點分析。
       try {
