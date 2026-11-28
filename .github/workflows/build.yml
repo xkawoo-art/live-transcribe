@@ -38,7 +38,8 @@ jobs:
           body: |
             即時逐字稿最新 build。
             Windows：下載 LiveTranscribe-Windows.zip，解壓後撳 live_transcribe.exe。
-            Mac：下載 LiveTranscribe-Mac.zip，解壓後右撳 App 揀「打開」（未簽名）。
+            Mac：建議下載 LiveTranscribe-Mac.dmg，打開後將「會議助手」拖入 Applications，第一次右撳 App 揀「打開」（未簽名）。
+            唔好喺 Windows 解壓 Mac 版再傳去 Mac，會整壞個 App。
           files: LiveTranscribe-Windows.zip
 
   macos:
@@ -57,10 +58,18 @@ jobs:
         run: |
           cd build/macos/Build/Products/Release
           ditto -c -k --keepParent live_transcribe.app "$GITHUB_WORKSPACE/LiveTranscribe-Mac.zip"
+      - name: Make Mac disk image (keeps the app intact)
+        run: |
+          mkdir -p dmg
+          cp -R build/macos/Build/Products/Release/live_transcribe.app "dmg/會議助手.app"
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "會議助手" -srcfolder dmg -ov -format UDZO "$GITHUB_WORKSPACE/LiveTranscribe-Mac.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: LiveTranscribe-Mac
-          path: LiveTranscribe-Mac.zip
+          path: |
+            LiveTranscribe-Mac.zip
+            LiveTranscribe-Mac.dmg
       - name: Publish to download page
         uses: softprops/action-gh-release@v2
         with:
@@ -71,6 +80,9 @@ jobs:
           body: |
             即時逐字稿最新 build。
             Windows：下載 LiveTranscribe-Windows.zip，解壓後撳 live_transcribe.exe。
-            Mac：下載 LiveTranscribe-Mac.zip，解壓後右撳 App 揀「打開」（未簽名）。
-          files: LiveTranscribe-Mac.zip
+            Mac：建議下載 LiveTranscribe-Mac.dmg，打開後將「會議助手」拖入 Applications，第一次右撳 App 揀「打開」（未簽名）。
+            唔好喺 Windows 解壓 Mac 版再傳去 Mac，會整壞個 App。
+          files: |
+            LiveTranscribe-Mac.zip
+            LiveTranscribe-Mac.dmg
 
