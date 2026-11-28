@@ -30,6 +30,15 @@ class Prompts {
         '只輸出譯文，唔好解釋，唔好加引號。原文可能係口語或者唔完整，請按意思自然咁翻譯。';
   }
 
+  /// 一次譯做幾種語言，回覆 JSON：{"語言名": "譯文"}。
+  static String translateMultiSystem(List<TranslationTarget> targets) {
+    final names = targets.map((t) => t.label).join('、');
+    return '你係會議即時翻譯員。將用戶提供嘅一句說話翻譯成以下每種語言：$names。'
+        '如果原文本身已經係其中一種語言，嗰種就直接寫返原文（中文用繁體字）。'
+        '只輸出一個 JSON 物件，key 係語言名稱（$names），value 係譯文。唔好輸出 JSON 以外嘅文字。'
+        '原文可能係口語或者唔完整，請按意思自然咁翻譯。';
+  }
+
   static String _json(KeyPoints k) {
     String list(List<String> l) => '[${l.map((s) => '"${s.replaceAll('"', '\\"')}"').join(',')}]';
     return '{"points":${list(k.points)},"decisions":${list(k.decisions)},'

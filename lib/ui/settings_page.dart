@@ -267,7 +267,23 @@ class _SettingsPageState extends State<SettingsPage> {
                   onSelected: (v) => setState(() => v ? s.meetingLanguages.add(l) : s.meetingLanguages.remove(l)),
                 ),
             ]),
+            const SizedBox(height: 12),
+            const Text('翻譯成（可以揀多種，每種一欄）'),
+            const SizedBox(height: 4),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final t in TranslationTarget.values.where((t) => t != TranslationTarget.none))
+                FilterChip(
+                  label: Text(t.label),
+                  selected: s.effectiveTargets.contains(t),
+                  onSelected: (v) => setState(() {
+                    s.translationTargets = {...s.effectiveTargets};
+                    v ? s.translationTargets.add(t) : s.translationTargets.remove(t);
+                    if (s.translationTargets.isNotEmpty) s.translationTarget = s.translationTargets.first;
+                  }),
+                ),
+            ]),
             const SizedBox(height: 8),
+            if (s.effectiveTargets.length == 1)
             _dropdown('你講中文時譯做', s.counterpart, const [
               TranslationTarget.english, TranslationTarget.korean, TranslationTarget.japanese,
               TranslationTarget.french, TranslationTarget.german, TranslationTarget.spanish,

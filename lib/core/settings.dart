@@ -115,6 +115,16 @@ class AppSettings {
   /// 對方講中文（廣東話）時，譯做咩語言（英文或者韓文）。
   TranslationTarget counterpart;
 
+  /// 譯做邊幾種語言（可以揀多種，例如繁體中文同英文）。
+  Set<TranslationTarget> translationTargets = {};
+
+  /// 實際用嘅翻譯語言（未揀多種就用舊嘅單一設定）。
+  List<TranslationTarget> get effectiveTargets {
+    final t = translationTargets.where((x) => x != TranslationTarget.none).toList();
+    if (t.isNotEmpty) return t;
+    return translationTarget == TranslationTarget.none ? [] : [translationTarget];
+  }
+
   /// 會議會出現嘅語言（自動偵測時只喺呢幾種入面認，會準啲）。
   Set<SpeechLanguage> meetingLanguages = {SpeechLanguage.cantonese, SpeechLanguage.english, SpeechLanguage.korean};
 
@@ -128,6 +138,7 @@ class AppSettings {
     textProvider = TextProviderKind.openAI;
     language = SpeechLanguage.auto;
     translationTarget = TranslationTarget.traditionalChinese;
+    if (translationTargets.isEmpty) translationTargets = {TranslationTarget.traditionalChinese};
     analysisSeconds = 30;
   }
 
@@ -179,6 +190,14 @@ class AppSettings {
       },
     );
     s.openAISpeechModel = p.getString('openAISpeechModel') ?? s.openAISpeechModel;
+    final tt = p.getStringList('translationTargets');
+    if (tt != null) {
+      s.translationTargets = {
+        for (final n in tt)
+          for (final t in TranslationTarget.values)
+            if (t.name == n && t != TranslationTarget.none) t,
+      };
+    }
     final ml = p.getStringList('meetingLanguages');
     if (ml != null) {
       s.meetingLanguages = {
@@ -201,6 +220,7 @@ class AppSettings {
     await p.setBool('aiEnabled', aiEnabled);
     await p.setString('counterpart', counterpart.name);
     await p.setString('openAISpeechModel', openAISpeechModel);
+    await p.setStringList('translationTargets', [for (final t in translationTargets) t.name]);
     await p.setStringList('meetingLanguages', [for (final l in meetingLanguages) l.name]);
     for (final e in models.entries) {
       await p.setString('model.${e.key.name}', e.value);

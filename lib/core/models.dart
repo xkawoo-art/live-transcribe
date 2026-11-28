@@ -1,18 +1,30 @@
 import 'dart:convert';
 
 class TranscriptSegment {
-  TranscriptSegment({required this.start, required this.end, required this.text, this.translation});
+  TranscriptSegment({required this.start, required this.end, required this.text, this.translation, Map<String, String>? translations})
+      : translations = translations ?? {};
 
   Duration start;
   Duration end;
   String text;
+
+  /// 所有譯文合埋一段（匯出用）。'' 即係翻譯緊。
   String? translation;
+
+  /// 每種語言嘅譯文：語言名 → 譯文。
+  Map<String, String> translations;
+
+  void setTranslations(Map<String, String> t) {
+    translations = t;
+    translation = t.length == 1 ? t.values.first : t.entries.map((e) => '${e.key}：${e.value}').join('\n');
+  }
 
   Map<String, dynamic> toJson() => {
         'start': start.inMilliseconds,
         'end': end.inMilliseconds,
         'text': text,
         if (translation != null) 'translation': translation,
+        if (translations.isNotEmpty) 'translations': translations,
       };
 
   factory TranscriptSegment.fromJson(Map<String, dynamic> j) => TranscriptSegment(
@@ -20,6 +32,7 @@ class TranscriptSegment {
         end: Duration(milliseconds: j['end'] as int? ?? 0),
         text: j['text'] as String? ?? '',
         translation: j['translation'] as String?,
+        translations: (j['translations'] as Map?)?.map((k, v) => MapEntry(k.toString(), v.toString())),
       );
 }
 

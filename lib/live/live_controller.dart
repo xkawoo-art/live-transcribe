@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:record/record.dart';
@@ -61,6 +62,9 @@ class LiveController extends ChangeNotifier {
   /// 雲端模式先有費用。
   bool get showsCost => _sentenceMode;
   String get costLabel => UsageMeter.instance.label;
+
+  void dismissWarning() => _set(() => aiWarning = null);
+  void dismissError() => _set(() => error = null);
 
   void _checkNotice() {
     final ai = _ai;
@@ -159,6 +163,23 @@ class LiveController extends ChangeNotifier {
     _translate(seg);
   }
 
+  static Map<String, String> _parseTranslations(String reply, List<TranslationTarget> targets) {
+    final start = reply.indexOf('{');
+    final end = reply.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        final j = jsonDecode(reply.substring(start, end + 1));
+        if (j is Map) {
+          return {
+            for (final t in targets)
+              if (j[t.label] != null) t.label: j[t.label].toString().trim(),
+          };
+        }
+      } catch (_) {}
+    }
+    return {targets.first.label: reply.trim()};
+  }
+
   void _commitSegment() {
     if (transcript.length < _committedLen) _committedLen = transcript.length;
     final fresh = transcript.substring(_committedLen).trim();
@@ -173,13 +194,22 @@ class LiveController extends ChangeNotifier {
   Future<void> _translate(TranscriptSegment seg) async {
     final s = _settings;
     final ai = _ai;
-    if (s == null || ai == null || s.translationTarget == TranslationTarget.none) return;
+    if (s == null || ai == null) return;
+    final targets = s.effectiveTargets;
+    if (targets.isEmpty) return;
     try {
       _set(() => seg.translation = '');
-      final t = await ai.complete(
-          system: Prompts.translateSystem(s.translationTarget, counterpart: s.counterpart), user: seg.text);
+      Map<String, String> result;
+      if (targets.length == 1) {
+        final t = await ai.complete(
+            system: Prompts.translateSystem(targets.first, counterpart: s.counterpart), user: seg.text);
+        result = {targets.first.label: t.trim()};
+      } else {
+        final reply = await ai.complete(system: Prompts.translateMultiSystem(targets), user: seg.text);
+        result = _parseTranslations(reply, targets);
+      }
       _set(() {
-        seg.translation = t.trim();
+        seg.setTranslations(result);
         _checkNotice();
       });
     } catch (e) {
