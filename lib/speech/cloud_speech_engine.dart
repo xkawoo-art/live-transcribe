@@ -18,6 +18,7 @@ class CloudSpeechEngine implements SpeechEngine {
     required this.language,
     this.geminiModel = 'gemini-2.5-flash',
     this.openAIModel = 'gpt-4o-transcribe',
+    this.meetingLanguages = const [],
   });
 
   final SpeechSource source;
@@ -25,6 +26,25 @@ class CloudSpeechEngine implements SpeechEngine {
   final SpeechLanguage language;
   final String geminiModel;
   String openAIModel;
+
+  /// 自動偵測時，會議可能出現嘅語言。
+  final List<SpeechLanguage> meetingLanguages;
+
+  /// 自動偵測時只得一種語言，就直接指定。
+  SpeechLanguage get _effectiveLanguage =>
+      language == SpeechLanguage.auto && meetingLanguages.length == 1 ? meetingLanguages.first : language;
+
+  /// 俾聽寫模型嘅提示：會議可能有咩語言、中文用繁體。
+  String? get _prompt {
+    final l = _effectiveLanguage;
+    if (l != SpeechLanguage.auto) return l.prompt;
+    if (meetingLanguages.isEmpty) return null;
+    final names = meetingLanguages.map((m) => m.label).join('、');
+    final chinese = meetingLanguages.any((m) => m.whisperCode == 'zh')
+        ? '中文用繁體中文書寫，廣東話保留口語。'
+        : '';
+    return '呢段會議錄音可能有以下語言：$names。請用講者原本嘅語言逐字轉寫，唔好翻譯。$chinese';
+  }
 
   /// 揀咗嘅聽寫模型用唔到時自動轉用呢個。
   static const String fallbackModel = 'gpt-4o-transcribe';
@@ -190,10 +210,12 @@ class CloudSpeechEngine implements SpeechEngine {
       ..headers['Authorization'] = 'Bearer $apiKey'
       ..fields['model'] = openAIModel
       ..files.add(http.MultipartFile.fromBytes('file', wav, filename: 'chunk.wav'));
-    if (language.prompt != null) req.fields['prompt'] = language.prompt!;
-    // 中文同自動偵測唔指定語言，其他語言（英、法、德、西、越、印尼、馬來）就指定。
-    if (language.whisperCode != 'zh' && language.whisperCode != 'auto') {
-      req.fields['language'] = language.whisperCode;
+    final lang = _effectiveLanguage;
+    final prompt = _prompt;
+    if (prompt != null) req.fields['prompt'] = prompt;
+    // 中文同自動偵測唔指定語言，其他語言（英、韓、法、德、西、越、印尼、馬來）就指定。
+    if (lang.whisperCode != 'zh' && lang.whisperCode != 'auto') {
+      req.fields['language'] = lang.whisperCode;
     }
     final res = await http.Response.fromStream(await req.send());
     if ((res.statusCode == 404 || res.statusCode == 400) && openAIModel != fallbackModel) {

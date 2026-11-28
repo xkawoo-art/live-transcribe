@@ -49,6 +49,7 @@ class ProviderFactory {
           source: SpeechSource.openAI,
           apiKey: await _key('openai', 'ChatGPT（OpenAI）'),
           language: s.language,
+          meetingLanguages: s.meetingLanguages.toList(),
           openAIModel: s.openAISpeechModel,
         );
       case SpeechSource.gemini:

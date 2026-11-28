@@ -115,6 +115,9 @@ class AppSettings {
   /// 對方講中文（廣東話）時，譯做咩語言（英文或者韓文）。
   TranslationTarget counterpart;
 
+  /// 會議會出現嘅語言（自動偵測時只喺呢幾種入面認，會準啲）。
+  Set<SpeechLanguage> meetingLanguages = {SpeechLanguage.cantonese, SpeechLanguage.english, SpeechLanguage.korean};
+
   /// ChatGPT 聽寫用嘅模型。
   String openAISpeechModel = 'gpt-4o-transcribe';
 
@@ -176,6 +179,14 @@ class AppSettings {
       },
     );
     s.openAISpeechModel = p.getString('openAISpeechModel') ?? s.openAISpeechModel;
+    final ml = p.getStringList('meetingLanguages');
+    if (ml != null) {
+      s.meetingLanguages = {
+        for (final n in ml)
+          for (final l in SpeechLanguage.values)
+            if (l.name == n && l != SpeechLanguage.auto) l,
+      };
+    }
     return s;
   }
 
@@ -190,6 +201,7 @@ class AppSettings {
     await p.setBool('aiEnabled', aiEnabled);
     await p.setString('counterpart', counterpart.name);
     await p.setString('openAISpeechModel', openAISpeechModel);
+    await p.setStringList('meetingLanguages', [for (final l in meetingLanguages) l.name]);
     for (final e in models.entries) {
       await p.setString('model.${e.key.name}', e.value);
     }

@@ -247,7 +247,23 @@ class _SettingsPageState extends State<SettingsPage> {
                 _textModels, (v) => textModel.text = v),
             _modelPicker('聽寫（語音轉文字）用嘅模型', s.openAISpeechModel, _speechModels, (v) => s.openAISpeechModel = v),
             const Text('提示：翻譯要快，揀名有「mini」或者「instant」嘅模型；想重點寫得好啲，揀大啲嘅模型，但會慢啲同貴啲。'),
-            _dropdown('你講中文時譯做', s.counterpart, const [TranslationTarget.english, TranslationTarget.korean],
+            const SizedBox(height: 8),
+            const Text('會議會出現嘅語言（揀少啲會認得準啲）'),
+            const SizedBox(height: 4),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final l in SpeechLanguage.values.where((l) => l != SpeechLanguage.auto))
+                FilterChip(
+                  label: Text(l.label),
+                  selected: s.meetingLanguages.contains(l),
+                  onSelected: (v) => setState(() => v ? s.meetingLanguages.add(l) : s.meetingLanguages.remove(l)),
+                ),
+            ]),
+            const SizedBox(height: 8),
+            _dropdown('你講中文時譯做', s.counterpart, const [
+              TranslationTarget.english, TranslationTarget.korean, TranslationTarget.japanese,
+              TranslationTarget.french, TranslationTarget.german, TranslationTarget.spanish,
+              TranslationTarget.vietnamese, TranslationTarget.indonesian, TranslationTarget.malay,
+            ],
                 (v) => v.label, (v) => s.counterpart = v),
             const SizedBox(height: 4),
             Row(children: [
