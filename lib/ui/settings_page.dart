@@ -5,6 +5,7 @@ import '../ai/cloud_providers.dart';
 import '../ai/openrouter_login.dart';
 
 import '../core/settings.dart';
+import 'api_key_guide.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -235,6 +236,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 '每 30 秒更新重點。用 ChatGPT（OpenAI）API，大約每個鐘 US\$0.5 至 1，只係錄緊先收錢。'),
             const SizedBox(height: 8),
             _keyField('OpenAI API key', 'openai', 'https://platform.openai.com/api-keys'),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => showApiKeyGuide(context),
+                icon: const Icon(Icons.help_outline),
+                label: const Text('未有 key？教你點開（一步一步）'),
+              ),
+            ),
             Row(children: [
               const Expanded(child: Text('模型（撳右邊掣攞返你個戶口用得嘅模型）')),
               TextButton.icon(
