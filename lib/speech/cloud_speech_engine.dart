@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../ai/cloud_providers.dart';
 import '../core/settings.dart';
+import '../core/usage.dart';
 import 'speech_engine.dart';
 import 'wav.dart';
 
@@ -144,6 +145,9 @@ class CloudSpeechEngine implements SpeechEngine {
   }
 
   void _send(Uint8List chunk, Duration start, Duration end) {
+    if (source == SpeechSource.openAI) {
+      UsageMeter.instance.addAudio(chunk.length / (_sampleRate * 2), openAIModel);
+    }
     // 可以同時送幾句，但係按次序出字。
     final result = _transcribe(pcm16ToWav(chunk, sampleRate: _sampleRate)).then((t) => t.trim(), onError: (Object e) {
       lastError = e.toString();

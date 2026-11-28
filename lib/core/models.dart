@@ -82,6 +82,7 @@ class Recording {
     List<TranscriptSegment>? segments,
     KeyPoints? keyPoints,
     this.summary = '',
+    this.costUsd,
   })  : segments = segments ?? [],
         keyPoints = keyPoints ?? KeyPoints();
 
@@ -95,6 +96,9 @@ class Recording {
   KeyPoints keyPoints;
   String summary;
 
+  /// 估算費用（美金）。
+  double? costUsd;
+
   String get fullText => segments.map((s) => s.text).join('\n');
 
   Map<String, dynamic> toJson() => {
@@ -107,6 +111,7 @@ class Recording {
         'segments': segments.map((s) => s.toJson()).toList(),
         'keyPoints': keyPoints.toJson(),
         'summary': summary,
+        if (costUsd != null) 'costUsd': costUsd,
       };
 
   factory Recording.fromJson(Map<String, dynamic> j) => Recording(
@@ -124,5 +129,6 @@ class Recording {
             ? KeyPoints.fromJson(j['keyPoints'] as Map<String, dynamic>)
             : KeyPoints(),
         summary: j['summary'] as String? ?? '',
+        costUsd: (j['costUsd'] as num?)?.toDouble(),
       );
 }

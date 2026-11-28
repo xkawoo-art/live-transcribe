@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../core/usage.dart';
 import 'text_provider.dart';
 
 String _body(http.Response r) => utf8.decode(r.bodyBytes);
@@ -135,7 +136,13 @@ class OpenAICompatibleProvider extends TextProvider {
 class OpenAIResponsesProvider extends TextProvider {
   OpenAIResponsesProvider({required this.apiKey, required this.model});
   final String apiKey;
-  final String model;
+  String model;
+
+  /// 揀咗嘅模型用唔到時自動轉用呢個。
+  static const String fallbackModel = 'gpt-4.1-mini';
+
+  /// 自動轉咗模型時嘅提示（畫面會顯示）。
+  String? notice;
 
   @override
   String get label => 'ChatGPT（$model）';
@@ -150,10 +157,23 @@ class OpenAIResponsesProvider extends TextProvider {
       headers: {'Authorization': 'Bearer $apiKey', 'content-type': 'application/json'},
       body: jsonEncode({'model': model, 'instructions': system, 'input': user, 'store': false}),
     );
-    if (res.statusCode != 200) {
-      throw AIException('ChatGPT 錯誤 ${res.statusCode}: ${openAIErrorMessage(_body(res))}');
+    final body = _body(res);
+    final badModel = (res.statusCode == 404 || res.statusCode == 400) &&
+        (body.contains('model_not_found') || body.contains('does not exist') || body.contains('not supported'));
+    if (badModel && model != fallbackModel) {
+      notice = '模型「$model」用唔到，已自動轉用 $fallbackModel。請去設定揀過另一個。';
+      model = fallbackModel;
+      return complete(system: system, user: user, quality: quality);
     }
-    final j = jsonDecode(_body(res)) as Map<String, dynamic>;
+    if (res.statusCode != 200) {
+      throw AIException('ChatGPT 錯誤 ${res.statusCode}: ${openAIErrorMessage(body)}');
+    }
+    final j = jsonDecode(body) as Map<String, dynamic>;
+    final usage = j['usage'];
+    if (usage is Map) {
+      UsageMeter.instance.addTokens(
+          model, (usage['input_tokens'] as num?)?.toInt() ?? 0, (usage['output_tokens'] as num?)?.toInt() ?? 0);
+    }
     final out = StringBuffer();
     for (final item in (j['output'] as List? ?? []).whereType<Map<String, dynamic>>()) {
       if (item['type'] != 'message') continue;

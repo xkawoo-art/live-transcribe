@@ -47,7 +47,8 @@ class RecordingPage extends StatelessWidget {
         bottomNavigationBar: Padding(
           padding: const EdgeInsets.all(8),
           child: Text(
-            '${fmtDuration(recording.duration)} · ${recording.language} · ${recording.engineLabel}',
+            '${fmtDuration(recording.duration)} · ${recording.language} · ${recording.engineLabel}'
+            '${recording.costUsd != null ? ' · 估算費用 US\$${recording.costUsd!.toStringAsFixed(3)}' : ''}',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),

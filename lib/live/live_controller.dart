@@ -5,11 +5,13 @@ import 'package:record/record.dart';
 import 'package:uuid/uuid.dart';
 
 import '../ai/prompts.dart';
+import '../ai/cloud_providers.dart';
 import '../ai/provider_factory.dart';
 import '../ai/text_provider.dart';
 import '../core/models.dart';
 import '../core/settings.dart';
 import '../core/store.dart';
+import '../core/usage.dart';
 import '../speech/cloud_speech_engine.dart';
 import '../speech/speech_engine.dart';
 
@@ -56,6 +58,18 @@ class LiveController extends ChangeNotifier {
   String get speechLabel => _engine?.label ?? '';
   String get aiLabel => _ai?.label ?? '';
 
+  /// 雲端模式先有費用。
+  bool get showsCost => _sentenceMode;
+  String get costLabel => UsageMeter.instance.label;
+
+  void _checkNotice() {
+    final ai = _ai;
+    if (ai is OpenAIResponsesProvider && ai.notice != null) {
+      aiWarning = ai.notice;
+      ai.notice = null;
+    }
+  }
+
   /// 已轉寫但未落段嘅文字（畫面用灰色顯示）。
   String get pendingText {
     if (_sentenceMode) return _speaking ? '（聽緊…）' : '';
@@ -76,6 +90,7 @@ class LiveController extends ChangeNotifier {
     });
     try {
       final s = _settings = await AppSettings.load();
+      UsageMeter.instance.reset();
       if (!await _recorder.hasPermission()) {
         throw SetupException('冇咪高峰權限。請喺系統設定入面容許呢個 App 用咪高峰。');
       }
@@ -162,7 +177,10 @@ class LiveController extends ChangeNotifier {
       _set(() => seg.translation = '');
       final t = await ai.complete(
           system: Prompts.translateSystem(s.translationTarget, counterpart: s.counterpart), user: seg.text);
-      _set(() => seg.translation = t.trim());
+      _set(() {
+        seg.translation = t.trim();
+        _checkNotice();
+      });
     } catch (e) {
       _set(() {
         seg.translation = null;
@@ -257,6 +275,7 @@ class LiveController extends ChangeNotifier {
       segments: List.of(segments),
       keyPoints: keyPoints,
       summary: summary,
+      costUsd: _sentenceMode ? UsageMeter.instance.total : null,
     );
     await _store.save(r);
     await _ai?.dispose();

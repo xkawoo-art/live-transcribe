@@ -179,7 +179,21 @@ class _SettingsPageState extends State<SettingsPage> {
         setState(() {
           _textModels = r.text;
           _speechModels = r.speech;
+          // 而家揀緊嘅模型唔喺列表（打錯名或者用唔到），就轉返預設。
+          final tm = _models[TextProviderKind.openAI]!;
+          final cur = tm.text.isEmpty ? TextProviderKind.openAI.defaultModel : tm.text;
+          if (r.text.isNotEmpty && !r.text.contains(cur)) {
+            tm.text = r.text.contains(TextProviderKind.openAI.defaultModel)
+                ? TextProviderKind.openAI.defaultModel
+                : r.text.first;
+          }
+          final s = _s;
+          if (s != null && r.speech.isNotEmpty && !r.speech.contains(s.openAISpeechModel)) {
+            s.openAISpeechModel = r.speech.contains('gpt-4o-transcribe') ? 'gpt-4o-transcribe' : r.speech.first;
+          }
         });
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('搵到 ${r.text.length} 個模型。揀好記得撳「儲存」。')));
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));

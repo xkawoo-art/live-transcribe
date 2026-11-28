@@ -52,6 +52,18 @@ class _LivePageState extends State<LivePage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(recording ? '錄音中 ${fmtDuration(_c.elapsed)}' : _c.status),
+        actions: [
+          if (_c.showsCost)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Center(
+                child: Tooltip(
+                  message: '估算費用（聽寫＋翻譯＋重點），以 OpenAI 帳單為準',
+                  child: Chip(avatar: const Icon(Icons.payments_outlined, size: 18), label: Text('約 ${_c.costLabel}')),
+                ),
+              ),
+            ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(24),
           child: Padding(
