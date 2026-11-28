@@ -24,7 +24,13 @@ class CloudSpeechEngine implements SpeechEngine {
   final String apiKey;
   final SpeechLanguage language;
   final String geminiModel;
-  final String openAIModel;
+  String openAIModel;
+
+  /// 揀咗嘅聽寫模型用唔到時自動轉用呢個。
+  static const String fallbackModel = 'gpt-4o-transcribe';
+
+  /// 自動轉咗模型時嘅提示。
+  void Function(String message)? onNotice;
 
   final StreamController<String> _out = StreamController<String>.broadcast();
   final List<Future<void>> _pending = [];
@@ -190,6 +196,14 @@ class CloudSpeechEngine implements SpeechEngine {
       req.fields['language'] = language.whisperCode;
     }
     final res = await http.Response.fromStream(await req.send());
+    if ((res.statusCode == 404 || res.statusCode == 400) && openAIModel != fallbackModel) {
+      final body = utf8.decode(res.bodyBytes);
+      if (res.statusCode == 404 || body.contains('model')) {
+        onNotice?.call('聽寫模型「$openAIModel」用唔到，已自動轉用 $fallbackModel。請去設定揀過。');
+        openAIModel = fallbackModel;
+        return _openAI(wav);
+      }
+    }
     if (res.statusCode != 200) {
       throw Exception('OpenAI 語音錯誤 ${res.statusCode}：${openAIErrorMessage(utf8.decode(res.bodyBytes))}');
     }

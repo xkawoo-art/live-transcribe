@@ -122,6 +122,7 @@ class LiveController extends ChangeNotifier {
         engine.onSentence = _onSentence;
         engine.onSpeaking = (v) => _set(() => _speaking = v);
         engine.onError = (e) => _set(() => aiWarning = '語音轉文字失敗：$e');
+        engine.onNotice = (m) => _set(() => aiWarning = m);
       }
       await engine.start(pcm);
       if (!_sentenceMode) {

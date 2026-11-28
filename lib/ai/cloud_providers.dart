@@ -203,7 +203,11 @@ class OpenAIResponsesProvider extends TextProvider {
         .where((id) => (id.startsWith('gpt') || RegExp(r'^o\d').hasMatch(id)) && !notText.any(id.contains))
         .where((id) => !dated.hasMatch(id))
         .toList();
-    final speech = ids.where((id) => id.contains('transcribe') || id == 'whisper-1').toList();
+    // 只留可以逐段上傳嘅聽寫模型（即時連線專用、分辨講者嘅格式唔同，收埋）。
+    final speech = ids
+        .where((id) => (id.contains('transcribe') || id == 'whisper-1') && !dated.hasMatch(id))
+        .where((id) => !id.contains('live') && !id.contains('realtime') && !id.contains('diarize'))
+        .toList();
     return (text: text, speech: speech);
   }
 }
