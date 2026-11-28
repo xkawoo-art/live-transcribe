@@ -70,28 +70,56 @@ class SegmentList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hint = Theme.of(context).hintColor;
-    return ListView(
-      controller: controller,
-      padding: const EdgeInsets.all(16),
-      children: [
-        for (final s in segments)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(fmtDuration(s.start), style: TextStyle(fontSize: 12, color: hint)),
-                SelectableText(s.text, style: const TextStyle(fontSize: 16, height: 1.4)),
-                if (s.translation != null && s.translation!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: SelectableText(s.translation!, style: TextStyle(color: hint, fontStyle: FontStyle.italic)),
-                  ),
-              ],
+    final hasTranslation = segments.any((s) => s.translation != null);
+    const textStyle = TextStyle(fontSize: 16, height: 1.4);
+
+    Widget translationText(TranscriptSegment s, {bool italic = false}) {
+      final t = s.translation;
+      if (t == null) return const SizedBox.shrink();
+      if (t.isEmpty) return Text('翻譯中…', style: TextStyle(color: hint));
+      return SelectableText(t,
+          style: italic ? TextStyle(color: hint, fontStyle: FontStyle.italic) : textStyle);
+    }
+
+    return LayoutBuilder(builder: (context, box) {
+      // 夠闊又有翻譯：左邊原文、右邊譯文。
+      final side = hasTranslation && box.maxWidth >= 560;
+      return ListView(
+        controller: controller,
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (side)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(children: [
+                Expanded(child: Text('原文', style: Theme.of(context).textTheme.titleSmall)),
+                const SizedBox(width: 16),
+                Expanded(child: Text('翻譯', style: Theme.of(context).textTheme.titleSmall)),
+              ]),
             ),
-          ),
-        if (liveTail.isNotEmpty) Text(liveTail, style: TextStyle(fontSize: 16, height: 1.4, color: hint)),
-      ],
-    );
+          for (final s in segments)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(fmtDuration(s.start), style: TextStyle(fontSize: 12, color: hint)),
+                  if (side)
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(child: SelectableText(s.text, style: textStyle)),
+                      const SizedBox(width: 16),
+                      Expanded(child: translationText(s)),
+                    ])
+                  else ...[
+                    SelectableText(s.text, style: textStyle),
+                    Padding(padding: const EdgeInsets.only(top: 2), child: translationText(s, italic: true)),
+                  ],
+                ],
+              ),
+            ),
+          if (liveTail.isNotEmpty) Text(liveTail, style: TextStyle(fontSize: 16, height: 1.4, color: hint)),
+        ],
+      );
+    });
   }
 }

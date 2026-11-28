@@ -8,32 +8,57 @@ import '../core/settings.dart';
 import 'speech_engine.dart';
 import 'wav.dart';
 
-/// 雲端語音轉文字：每隔幾秒將一段音訊送去 ChatGPT（OpenAI）或 Gemini。
-/// 段落之間可能切斷一兩個字，係原型嘅已知限制。
+/// 雲端語音轉文字：偵測到每講完一句（停低一陣），就將嗰句送去 ChatGPT（OpenAI）或 Gemini。
 class CloudSpeechEngine implements SpeechEngine {
   CloudSpeechEngine({
     required this.source,
     required this.apiKey,
     required this.language,
     this.geminiModel = 'gemini-2.5-flash',
-    this.chunkSeconds = 8,
   });
 
   final SpeechSource source;
   final String apiKey;
   final SpeechLanguage language;
   final String geminiModel;
-  final int chunkSeconds;
 
   final StreamController<String> _out = StreamController<String>.broadcast();
-  final BytesBuilder _buffer = BytesBuilder(copy: false);
   final List<Future<void>> _pending = [];
   StreamSubscription<Uint8List>? _sub;
   Future<void> _queue = Future.value();
   String _text = '';
 
-  /// 最近一次出錯嘅訊息，畫面會顯示。
+  /// 每講完一句（停低大約 0.6 秒）就叫一次：文字、開始時間、結束時間。
+  void Function(String text, Duration start, Duration end)? onSentence;
+
+  /// 有人講緊嘢／停咗。
+  void Function(bool speaking)? onSpeaking;
+
+  /// 送去雲端出錯。
+  void Function(String error)? onError;
+
+  /// 最近一次出錯嘅訊息。
   String? lastError;
+
+  // ---- 簡單嘅人聲偵測（VAD）----
+  static const int _sampleRate = 16000;
+  static const int _frameBytes = 640; // 20 毫秒
+  static const int _preRollFrames = 15; // 開始講之前保留 0.3 秒
+  static const int _endSilenceFrames = 30; // 靜咗 0.6 秒當一句講完
+  static const int _maxFrames = 600; // 一句最長 12 秒
+
+  final BytesBuilder _carry = BytesBuilder(copy: true);
+  final List<Uint8List> _preRoll = [];
+  final BytesBuilder _sentence = BytesBuilder(copy: false);
+  int _sentenceFrames = 0;
+  int _voicedFrames = 0;
+  int _silentRun = 0;
+  int _framesSeen = 0;
+  int _sentenceStartFrame = 0;
+  bool _inSpeech = false;
+  double _noiseFloor = 0.003;
+
+  Duration _frameTime(int frames) => Duration(milliseconds: frames * 20);
 
   @override
   String get label => source == SpeechSource.openAI ? 'ChatGPT 語音' : 'Gemini 語音';
@@ -41,38 +66,109 @@ class CloudSpeechEngine implements SpeechEngine {
   @override
   Stream<String> get transcript => _out.stream;
 
-  int get _chunkBytes => 16000 * 2 * chunkSeconds;
-
   @override
   Future<void> start(Stream<Uint8List> pcm16) async {
-    _sub = pcm16.listen((bytes) {
-      _buffer.add(bytes);
-      if (_buffer.length >= _chunkBytes) _flush();
-    });
+    _sub = pcm16.listen(_onAudio);
   }
 
-  void _flush() {
-    if (_buffer.isEmpty) return;
-    final chunk = _buffer.takeBytes();
-    // 太靜就唔送，慳錢兼避免模型亂作字。
-    if (pcm16Rms(chunk) < 0.004) return;
-    // 逐段排隊送，保持次序。
-    final job = _queue = _queue.then((_) async {
-      try {
-        final piece = (await _transcribe(pcm16ToWav(chunk))).trim();
-        if (piece.isNotEmpty) {
-          _text = _text.isEmpty ? piece : '$_text\n$piece';
-          if (!_out.isClosed) _out.add(_text);
+  void _onAudio(Uint8List bytes) {
+    _carry.add(bytes);
+    if (_carry.length < _frameBytes) return;
+    final all = _carry.takeBytes();
+    var offset = 0;
+    while (all.length - offset >= _frameBytes) {
+      _onFrame(Uint8List.sublistView(all, offset, offset + _frameBytes));
+      offset += _frameBytes;
+    }
+    if (offset < all.length) _carry.add(Uint8List.sublistView(all, offset));
+  }
+
+  void _onFrame(Uint8List frame) {
+    _framesSeen++;
+    final rms = pcm16Rms(frame);
+    final threshold = (_noiseFloor * 3).clamp(0.006, 0.05);
+    final voiced = rms > threshold;
+    if (!_inSpeech && !voiced) {
+      // 慢慢跟住背景噪音調整。
+      _noiseFloor = _noiseFloor * 0.98 + rms * 0.02;
+    }
+
+    if (!_inSpeech) {
+      _preRoll.add(Uint8List.fromList(frame));
+      if (_preRoll.length > _preRollFrames) _preRoll.removeAt(0);
+      if (voiced) {
+        _inSpeech = true;
+        _sentenceStartFrame = _framesSeen - _preRoll.length;
+        for (final f in _preRoll) {
+          _sentence.add(f);
         }
-        lastError = null;
-      } catch (e) {
-        lastError = e.toString();
+        _sentenceFrames = _preRoll.length;
+        _voicedFrames = 1;
+        _silentRun = 0;
+        _preRoll.clear();
+        onSpeaking?.call(true);
       }
+      return;
+    }
+
+    _sentence.add(Uint8List.fromList(frame));
+    _sentenceFrames++;
+    if (voiced) {
+      _voicedFrames++;
+      _silentRun = 0;
+    } else {
+      _silentRun++;
+    }
+    if (_silentRun >= _endSilenceFrames || _sentenceFrames >= _maxFrames) {
+      _endSentence();
+    }
+  }
+
+  void _endSentence() {
+    if (!_inSpeech) return;
+    _inSpeech = false;
+    onSpeaking?.call(false);
+    final chunk = _sentence.takeBytes();
+    final start = _frameTime(_sentenceStartFrame);
+    final end = _frameTime(_sentenceStartFrame + _sentenceFrames);
+    final voiced = _voicedFrames;
+    _sentenceFrames = 0;
+    _voicedFrames = 0;
+    _silentRun = 0;
+    // 太短（少過 0.3 秒有聲）多數係雜音，唔送，慳錢兼避免模型亂作字。
+    if (voiced < 15) return;
+    _send(chunk, start, end);
+  }
+
+  void _send(Uint8List chunk, Duration start, Duration end) {
+    // 可以同時送幾句，但係按次序出字。
+    final result = _transcribe(pcm16ToWav(chunk, sampleRate: _sampleRate)).then((t) => t.trim(), onError: (Object e) {
+      lastError = e.toString();
+      onError?.call(lastError!);
+      return '';
+    });
+    final job = _queue = _queue.then((_) async {
+      final piece = _clean(await result);
+      if (piece.isEmpty) return;
+      _text = _text.isEmpty ? piece : '$_text\n$piece';
+      if (!_out.isClosed) _out.add(_text);
+      onSentence?.call(piece, start, end);
     });
     _pending.add(job);
   }
 
+  /// 模型喺好靜或者雜音時有時會作出呢類句子，過濾走。
+  static String _clean(String t) {
+    const junk = ['謝謝觀看', '多謝收看', '字幕由', 'Thank you for watching', 'Thanks for watching', '請不吝點贊'];
+    if (junk.any(t.contains) && t.length < 30) return '';
+    return t;
+  }
+
+  /// 測試用：唔送雲端，直接回傳文字。
+  Future<String> Function(Uint8List wav)? transcribeOverride;
+
   Future<String> _transcribe(Uint8List wav) {
+    if (transcribeOverride != null) return transcribeOverride!(wav);
     return source == SpeechSource.openAI ? _openAI(wav) : _gemini(wav);
   }
 
@@ -123,7 +219,7 @@ class CloudSpeechEngine implements SpeechEngine {
   @override
   Future<String> stop() async {
     await _sub?.cancel();
-    _flush();
+    _endSentence();
     await Future.wait(_pending);
     await _out.close();
     return _text;

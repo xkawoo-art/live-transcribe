@@ -162,6 +162,40 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Widget _meetingCard(AppSettings s) {
+    final on = s.isMeetingPreset;
+    return Card(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(on ? '會議模式：已開' : '會議模式（建議）', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            const Text('同外國人開會用：對方講英文或者韓文，一句講完一兩秒就出字，右邊即時出繁體中文翻譯，'
+                '每 30 秒更新重點。用 ChatGPT（OpenAI）API，大約每個鐘 US\$0.5 至 1，只係錄緊先收錢。'),
+            const SizedBox(height: 8),
+            _keyField('OpenAI API key', 'openai', 'https://platform.openai.com/api-keys'),
+            _dropdown('你講中文時譯做', s.counterpart, const [TranslationTarget.english, TranslationTarget.korean],
+                (v) => v.label, (v) => s.counterpart = v),
+            const SizedBox(height: 4),
+            Row(children: [
+              FilledButton.icon(
+                onPressed: () => setState(s.applyMeetingPreset),
+                icon: Icon(on ? Icons.check : Icons.bolt),
+                label: Text(on ? '已設定好' : '一鍵設定會議模式'),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            const Text('提示：網上會議（Zoom／Teams）請用喇叭播聲，唔好戴耳筒，等電腦咪聽到對方。'
+                '設定好記得撳右上角「儲存」。可以喺 OpenAI 網站設每月上限。'),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = _s;
@@ -176,6 +210,8 @@ class _SettingsPageState extends State<SettingsPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                _meetingCard(s),
+                const SizedBox(height: 16),
                 Card(
                   child: SwitchListTile(
                     title: const Text('AI 模式（AI Empower）'),
@@ -229,7 +265,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     subtitle: const Text('唔想用 OpenRouter，或者要用 ChatGPT／Gemini 聽聲，就喺度填。'),
                     children: [
                       _keyField('Claude（Anthropic）', 'anthropic', 'https://console.anthropic.com/settings/keys'),
-                      _keyField('ChatGPT（OpenAI）', 'openai', 'https://platform.openai.com/api-keys'),
                       _keyField('Gemini（Google，有免費額度）', 'gemini', 'https://aistudio.google.com/apikey'),
                       _keyField('DeepSeek', 'deepseek', 'https://platform.deepseek.com/api_keys'),
                     ],

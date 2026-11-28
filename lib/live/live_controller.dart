@@ -10,6 +10,7 @@ import '../ai/text_provider.dart';
 import '../core/models.dart';
 import '../core/settings.dart';
 import '../core/store.dart';
+import '../speech/cloud_speech_engine.dart';
 import '../speech/speech_engine.dart';
 
 enum LiveState { idle, starting, recording, finishing, done }
@@ -49,13 +50,17 @@ class LiveController extends ChangeNotifier {
   Duration _lastCommitAt = Duration.zero;
   int _analyzedLen = 0;
   bool _analyzing = false;
+  bool _sentenceMode = false;
+  bool _speaking = false;
 
   String get speechLabel => _engine?.label ?? '';
   String get aiLabel => _ai?.label ?? '';
 
   /// 已轉寫但未落段嘅文字（畫面用灰色顯示）。
-  String get pendingText =>
-      transcript.length > _committedLen ? transcript.substring(_committedLen).trim() : '';
+  String get pendingText {
+    if (_sentenceMode) return _speaking ? '（聽緊…）' : '';
+    return transcript.length > _committedLen ? transcript.substring(_committedLen).trim() : '';
+  }
 
   void _set(void Function() f) {
     f();
@@ -92,15 +97,26 @@ class LiveController extends ChangeNotifier {
         sampleRate: 16000,
         numChannels: 1,
       ));
-      await engine.start(pcm);
-      _transcriptSub = engine.transcript.listen((t) => _set(() => transcript = t));
-
       _startedAt = DateTime.now();
       _watch
         ..reset()
         ..start();
+      if (engine is CloudSpeechEngine) {
+        // 雲端：每講完一句就出字，即刻翻譯。
+        _sentenceMode = true;
+        engine.onSentence = _onSentence;
+        engine.onSpeaking = (v) => _set(() => _speaking = v);
+        engine.onError = (e) => _set(() => aiWarning = '語音轉文字失敗：$e');
+      }
+      await engine.start(pcm);
+      if (!_sentenceMode) {
+        _transcriptSub = engine.transcript.listen((t) => _set(() => transcript = t));
+      }
+
       _clock = Timer.periodic(const Duration(seconds: 1), (_) => _set(() => elapsed = _watch.elapsed));
-      _segmentTimer = Timer.periodic(const Duration(seconds: 10), (_) => _commitSegment());
+      if (!_sentenceMode) {
+        _segmentTimer = Timer.periodic(const Duration(seconds: 10), (_) => _commitSegment());
+      }
       _analysisTimer = Timer.periodic(Duration(seconds: s.analysisSeconds.clamp(20, 600)), (_) => _analyze());
       _set(() {
         state = LiveState.recording;
@@ -114,6 +130,17 @@ class LiveController extends ChangeNotifier {
         error = e.toString();
       });
     }
+  }
+
+  void _onSentence(String text, Duration start, Duration end) {
+    final seg = TranscriptSegment(start: start, end: end, text: text);
+    _set(() {
+      if (aiWarning != null && aiWarning!.startsWith('語音轉文字失敗')) aiWarning = null;
+      segments.add(seg);
+      transcript = transcript.isEmpty ? text : '$transcript\n$text';
+      _committedLen = transcript.length;
+    });
+    _translate(seg);
   }
 
   void _commitSegment() {
@@ -132,10 +159,15 @@ class LiveController extends ChangeNotifier {
     final ai = _ai;
     if (s == null || ai == null || s.translationTarget == TranslationTarget.none) return;
     try {
-      final t = await ai.complete(system: Prompts.translateSystem(s.translationTarget), user: seg.text);
+      _set(() => seg.translation = '');
+      final t = await ai.complete(
+          system: Prompts.translateSystem(s.translationTarget, counterpart: s.counterpart), user: seg.text);
       _set(() => seg.translation = t.trim());
     } catch (e) {
-      _set(() => aiWarning = '翻譯失敗：$e');
+      _set(() {
+        seg.translation = null;
+        aiWarning = '翻譯失敗：$e';
+      });
     }
   }
 
@@ -195,10 +227,14 @@ class LiveController extends ChangeNotifier {
     final engine = _engine;
     if (engine != null) {
       final finalText = await engine.stop();
-      if (finalText.isNotEmpty) transcript = finalText;
+      if (!_sentenceMode && finalText.isNotEmpty) transcript = finalText;
     }
     await _transcriptSub?.cancel();
-    _commitSegment();
+    if (!_sentenceMode) _commitSegment();
+    // 等埋最後幾句翻譯。
+    for (var i = 0; i < 20 && segments.any((s) => s.translation == ''); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
 
     if (_ai != null) {
       _set(() => status = '更新重點…');

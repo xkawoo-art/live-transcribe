@@ -25,6 +25,15 @@ flutter run -d macos
 3. 第一次開始錄音，macOS 會問可唔可以用咪高峰，揀「允許」。
 4. 第一次會自動下載模型：Whisper small 約 500 MB；離線模式嘅本機 AI 模型約 2 GB。之後唔使再下載。
 
+
+## 會議模式（建議，同外國人開會用）
+
+1. 去 https://platform.openai.com/api-keys 開一個 OpenAI API key（建議喺 OpenAI 網站設每月上限）。
+2. 打開 App →「設定」→ 最上面「會議模式」，貼上 API key，撳「一鍵設定會議模式」，再撳右上角「儲存」。
+3. 撳開始錄音。對方每講完一句（停低大約半秒），一兩秒內就會出原文，右邊出繁體中文翻譯；你講中文就會譯做英文或者韓文（喺設定揀）。重點每 30 秒更新一次。
+
+費用大約每錄一個鐘 US$0.5 至 1，只係錄緊先收錢。網上會議請用喇叭播聲，等電腦咪聽到對方。
+
 ## 出可以俾朋友安裝嘅版本
 
 - Windows（要喺 Windows 電腦 build）：`flutter build windows --release`，然後將成個 `build/windows/x64/runner/Release` 資料夾壓縮俾朋友，佢解壓後撳 `live_transcribe.exe` 就開到。之後會整成安裝程式。

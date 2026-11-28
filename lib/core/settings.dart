@@ -10,6 +10,7 @@ enum SpeechLanguage {
   mandarinSimplified('普通话（简体）', 'zh', '以下是普通话对话的逐字稿，使用简体中文。'),
   taiwanese('台語', 'zh', '以下是台語對話的逐字稿，盡量用台文漢字書寫。'),
   english('英文', 'en', null),
+  korean('韓文', 'ko', null),
   french('法文', 'fr', null),
   german('德文', 'de', null),
   spanish('西班牙文', 'es', null),
@@ -61,7 +62,7 @@ enum TextProviderKind {
   ollama('你部機嘅 Ollama（離線）', null, ''),
   lmStudio('你部機嘅 LM Studio（離線）', null, ''),
   claude('Claude（Anthropic）', 'anthropic', 'claude-opus-5-5'),
-  openAI('ChatGPT（OpenAI）', 'openai', 'gpt-5-mini'),
+  openAI('ChatGPT（OpenAI）', 'openai', 'gpt-4.1-mini'),
   gemini('Gemini（Google）', 'gemini', 'gemini-2.5-flash'),
   deepSeek('DeepSeek', 'deepseek', 'deepseek-chat');
 
@@ -108,7 +109,24 @@ class AppSettings {
     required this.analysisSeconds,
     required this.models,
     required this.aiEnabled,
+    required this.counterpart,
   });
+
+  /// 對方講中文（廣東話）時，譯做咩語言（英文或者韓文）。
+  TranslationTarget counterpart;
+
+  /// 一鍵設定「會議模式」：ChatGPT 聽聲、即時翻譯做繁體中文、每 30 秒更新重點。
+  void applyMeetingPreset() {
+    aiEnabled = true;
+    speechSource = SpeechSource.openAI;
+    textProvider = TextProviderKind.openAI;
+    language = SpeechLanguage.auto;
+    translationTarget = TranslationTarget.traditionalChinese;
+    analysisSeconds = 30;
+  }
+
+  bool get isMeetingPreset =>
+      aiEnabled && speechSource == SpeechSource.openAI && textProvider == TextProviderKind.openAI;
 
   SpeechLanguage language;
   TranslationTarget translationTarget;
@@ -147,6 +165,7 @@ class AppSettings {
       speechSource: _enum(SpeechSource.values, p.getString('speechSource'), SpeechSource.onDevice),
       textProvider: _enum(TextProviderKind.values, p.getString('textProvider'), TextProviderKind.openRouter),
       aiEnabled: p.getBool('aiEnabled') ?? false,
+      counterpart: _enum(TranslationTarget.values, p.getString('counterpart'), TranslationTarget.english),
       whisperSize: _enum(WhisperSize.values, p.getString('whisperSize'), WhisperSize.small),
       analysisSeconds: p.getInt('analysisSeconds') ?? 60,
       models: {
@@ -164,6 +183,7 @@ class AppSettings {
     await p.setString('whisperSize', whisperSize.name);
     await p.setInt('analysisSeconds', analysisSeconds);
     await p.setBool('aiEnabled', aiEnabled);
+    await p.setString('counterpart', counterpart.name);
     for (final e in models.entries) {
       await p.setString('model.${e.key.name}', e.value);
     }
