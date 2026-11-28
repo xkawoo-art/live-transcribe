@@ -152,6 +152,10 @@ class SegmentList extends StatelessWidget {
         return Text('翻譯中…', style: TextStyle(color: scheme.outline, fontStyle: FontStyle.italic));
       }
       if (t == null || t.isEmpty) return const SizedBox.shrink();
+      // 譯文同原文一樣（即係原文已經係呢種語言），唔使再出多次。
+      if (t.trim() == s.text.trim()) {
+        return showLabel ? const SizedBox.shrink() : Text('（同原文）', style: TextStyle(color: scheme.outline, fontSize: 13));
+      }
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (showLabel)
           Text(lang, style: TextStyle(fontSize: 11, color: scheme.primary, fontWeight: FontWeight.w600)),
@@ -164,7 +168,7 @@ class SegmentList extends StatelessWidget {
     }
 
     return LayoutBuilder(builder: (context, box) {
-      final side = (columns.isNotEmpty || hasPending) && box.maxWidth >= 300.0 * (1 + columns.length.clamp(1, 3));
+      final side = (columns.isNotEmpty || hasPending) && box.maxWidth >= 80 + 230.0 * (1 + columns.length.clamp(1, 3));
       final header = side
           ? Padding(
               padding: const EdgeInsets.fromLTRB(76, 0, 16, 8),

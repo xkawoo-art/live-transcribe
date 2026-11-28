@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'models.dart';
@@ -68,6 +69,22 @@ class Exporter {
     final file = File('${dir.path}${Platform.pathSeparator}$safe.${f.name}');
     await file.writeAsString(render(r, f));
     return file;
+  }
+
+  /// 將錄音、逐字稿、分析包埋做一個 zip，存去「文件／即時逐字稿」。
+  static Future<File> saveBundle(Recording r, {File? audio, Directory? into}) async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = into ?? Directory('${docs.path}${Platform.pathSeparator}即時逐字稿');
+    await dir.create(recursive: true);
+    final safe = r.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final path = '${dir.path}${Platform.pathSeparator}$safe.zip';
+    final zip = ZipFileEncoder()..create(path);
+    zip.addArchiveFile(ArchiveFile.string('$safe 逐字稿同分析.md', render(r, ExportFormat.md)));
+    zip.addArchiveFile(ArchiveFile.string('$safe 逐字稿.txt', render(r, ExportFormat.txt)));
+    zip.addArchiveFile(ArchiveFile.string('$safe 字幕.srt', render(r, ExportFormat.srt)));
+    if (audio != null && await audio.exists()) await zip.addFile(audio, '$safe 錄音.wav');
+    await zip.close();
+    return File(path);
   }
 
   static bool get isDesktop => Platform.isWindows || Platform.isMacOS || Platform.isLinux;

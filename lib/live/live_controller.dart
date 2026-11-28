@@ -13,6 +13,7 @@ import '../core/models.dart';
 import '../core/settings.dart';
 import '../core/store.dart';
 import '../core/usage.dart';
+import '../core/wav_writer.dart';
 import '../speech/cloud_speech_engine.dart';
 import '../speech/speech_engine.dart';
 
@@ -48,6 +49,8 @@ class LiveController extends ChangeNotifier {
   Timer? _analysisTimer;
   final Stopwatch _watch = Stopwatch();
   DateTime _startedAt = DateTime.now();
+  final String _id = const Uuid().v4();
+  WavWriter? _wav;
 
   int _committedLen = 0;
   Duration _lastCommitAt = Duration.zero;
@@ -111,11 +114,19 @@ class LiveController extends ChangeNotifier {
       }
 
       _set(() => status = '載入語音模型中（第一次會下載，要等一陣）…');
-      final Stream<Uint8List> pcm = await _recorder.startStream(const RecordConfig(
+      final Stream<Uint8List> pcm = (await _recorder.startStream(const RecordConfig(
         encoder: AudioEncoder.pcm16bits,
         sampleRate: 16000,
         numChannels: 1,
-      ));
+      )))
+          .asBroadcastStream();
+      // 同時將錄音存落檔（WAV），之後可以重聽同匯出。
+      try {
+        final wav = _wav = await WavWriter.open((await _store.audioFile(_id)).path);
+        pcm.listen(wav.add);
+      } catch (_) {
+        _wav = null;
+      }
       _startedAt = DateTime.now();
       _watch
         ..reset()
@@ -273,6 +284,7 @@ class LiveController extends ChangeNotifier {
     _analysisTimer?.cancel();
     _watch.stop();
     await _recorder.stop();
+    await _wav?.close();
     final engine = _engine;
     if (engine != null) {
       final finalText = await engine.stop();
@@ -297,7 +309,8 @@ class LiveController extends ChangeNotifier {
     }
 
     final r = Recording(
-      id: const Uuid().v4(),
+      id: _id,
+      hasAudio: _wav != null,
       title: '錄音 ${_fmtDate(_startedAt)}',
       createdAt: _startedAt,
       duration: _watch.elapsed,

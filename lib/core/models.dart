@@ -96,6 +96,7 @@ class Recording {
     KeyPoints? keyPoints,
     this.summary = '',
     this.costUsd,
+    this.hasAudio = false,
   })  : segments = segments ?? [],
         keyPoints = keyPoints ?? KeyPoints();
 
@@ -112,6 +113,9 @@ class Recording {
   /// 估算費用（美金）。
   double? costUsd;
 
+  /// 有冇錄音檔（WAV）。
+  bool hasAudio;
+
   String get fullText => segments.map((s) => s.text).join('\n');
 
   Map<String, dynamic> toJson() => {
@@ -125,6 +129,7 @@ class Recording {
         'keyPoints': keyPoints.toJson(),
         'summary': summary,
         if (costUsd != null) 'costUsd': costUsd,
+        'hasAudio': hasAudio,
       };
 
   factory Recording.fromJson(Map<String, dynamic> j) => Recording(
@@ -143,5 +148,6 @@ class Recording {
             : KeyPoints(),
         summary: j['summary'] as String? ?? '',
         costUsd: (j['costUsd'] as num?)?.toDouble(),
+        hasAudio: j['hasAudio'] as bool? ?? false,
       );
 }

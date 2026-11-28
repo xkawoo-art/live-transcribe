@@ -48,6 +48,7 @@ dependencies:
   llamadart_llama_cpp_flutter: ^0.22.0
   crypto: ^3.0.8
   url_launcher: ^6.3.3
+  archive: ^4.0.0
 
 dev_dependencies:
   flutter_test:
