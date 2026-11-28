@@ -131,6 +131,75 @@ class OpenAICompatibleProvider extends TextProvider {
   }
 }
 
+/// ChatGPT（OpenAI）用 Responses API：新舊模型都用得（有啲新模型唔支援 chat completions）。
+class OpenAIResponsesProvider extends TextProvider {
+  OpenAIResponsesProvider({required this.apiKey, required this.model});
+  final String apiKey;
+  final String model;
+
+  @override
+  String get label => 'ChatGPT（$model）';
+
+  @override
+  int get maxInputChars => 100000;
+
+  @override
+  Future<String> complete({required String system, required String user, Quality quality = Quality.fast}) async {
+    final res = await http.post(
+      Uri.parse('https://api.openai.com/v1/responses'),
+      headers: {'Authorization': 'Bearer $apiKey', 'content-type': 'application/json'},
+      body: jsonEncode({'model': model, 'instructions': system, 'input': user, 'store': false}),
+    );
+    if (res.statusCode != 200) {
+      throw AIException('ChatGPT 錯誤 ${res.statusCode}: ${openAIErrorMessage(_body(res))}');
+    }
+    final j = jsonDecode(_body(res)) as Map<String, dynamic>;
+    final out = StringBuffer();
+    for (final item in (j['output'] as List? ?? []).whereType<Map<String, dynamic>>()) {
+      if (item['type'] != 'message') continue;
+      for (final c in (item['content'] as List? ?? []).whereType<Map<String, dynamic>>()) {
+        if (c['type'] == 'output_text') out.write(c['text'] ?? '');
+      }
+    }
+    return out.toString();
+  }
+
+  /// 攞返呢條 key 用得嘅模型：分析／翻譯用嘅同埋聽寫用嘅。
+  static Future<({List<String> text, List<String> speech})> listModels(String apiKey) async {
+    final res = await http.get(Uri.parse('https://api.openai.com/v1/models'),
+        headers: {'Authorization': 'Bearer $apiKey'});
+    if (res.statusCode != 200) {
+      throw AIException('攞唔到模型列表（${res.statusCode}）：${openAIErrorMessage(_body(res))}');
+    }
+    final ids = ((jsonDecode(_body(res)) as Map<String, dynamic>)['data'] as List? ?? [])
+        .map((m) => (m as Map)['id'] as String)
+        .toList()
+      ..sort((a, b) => b.compareTo(a));
+    const notText = ['audio', 'realtime', 'transcribe', 'tts', 'image', 'embedding', 'search', 'moderation',
+        'dall', 'whisper', 'codex', 'computer', 'sora', 'deep-research'];
+    final text = ids
+        .where((id) => (id.startsWith('gpt') || RegExp(r'^o\d').hasMatch(id)) && !notText.any(id.contains))
+        .toList();
+    final speech = ids.where((id) => id.contains('transcribe') || id == 'whisper-1').toList();
+    return (text: text, speech: speech);
+  }
+}
+
+/// 由 OpenAI 錯誤回覆抽出人睇得明嘅訊息。
+String openAIErrorMessage(String body) {
+  try {
+    final e = (jsonDecode(body) as Map<String, dynamic>)['error'];
+    if (e is Map && e['message'] is String) {
+      final msg = e['message'] as String;
+      if (e['code'] == 'invalid_api_key') return 'API key 唔啱，請重新複製完整嘅 key。';
+      if (e['code'] == 'insufficient_quota') return 'OpenAI 戶口冇餘額，請去 OpenAI 網站增值。';
+      if (e['code'] == 'model_not_found') return '揀咗嘅模型用唔到：$msg';
+      return msg;
+    }
+  } catch (_) {}
+  return body;
+}
+
 /// Gemini（Google）。
 class GeminiProvider extends TextProvider {
   GeminiProvider({required this.apiKey, required this.model});

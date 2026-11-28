@@ -115,6 +115,9 @@ class AppSettings {
   /// 對方講中文（廣東話）時，譯做咩語言（英文或者韓文）。
   TranslationTarget counterpart;
 
+  /// ChatGPT 聽寫用嘅模型。
+  String openAISpeechModel = 'gpt-4o-transcribe';
+
   /// 一鍵設定「會議模式」：ChatGPT 聽聲、即時翻譯做繁體中文、每 30 秒更新重點。
   void applyMeetingPreset() {
     aiEnabled = true;
@@ -158,7 +161,7 @@ class AppSettings {
 
   static Future<AppSettings> load() async {
     final p = await SharedPreferences.getInstance();
-    return AppSettings(
+    final s = AppSettings(
       language: _enum(SpeechLanguage.values, p.getString('language'), SpeechLanguage.cantonese),
       translationTarget:
           _enum(TranslationTarget.values, p.getString('translationTarget'), TranslationTarget.none),
@@ -172,6 +175,8 @@ class AppSettings {
         for (final k in TextProviderKind.values) k: p.getString('model.${k.name}') ?? '',
       },
     );
+    s.openAISpeechModel = p.getString('openAISpeechModel') ?? s.openAISpeechModel;
+    return s;
   }
 
   Future<void> save() async {
@@ -184,6 +189,7 @@ class AppSettings {
     await p.setInt('analysisSeconds', analysisSeconds);
     await p.setBool('aiEnabled', aiEnabled);
     await p.setString('counterpart', counterpart.name);
+    await p.setString('openAISpeechModel', openAISpeechModel);
     for (final e in models.entries) {
       await p.setString('model.${e.key.name}', e.value);
     }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/models.dart';
 import '../core/store.dart';
 import 'live_page.dart';
+import 'recording_actions.dart';
 import 'recording_page.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
@@ -75,6 +76,7 @@ class _HomePageState extends State<HomePage> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       isThreeLine: true,
+                      trailing: RecordingMenu(recording: r, onDeleted: _reload),
                       onTap: () => _open(r),
                     );
                   },

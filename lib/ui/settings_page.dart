@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../ai/cloud_providers.dart';
 import '../ai/openrouter_login.dart';
 
 import '../core/settings.dart';
@@ -16,6 +17,9 @@ class _SettingsPageState extends State<SettingsPage> {
   AppSettings? _s;
   bool _openRouterSignedIn = false;
   bool _signingIn = false;
+  bool _loadingModels = false;
+  List<String> _textModels = [];
+  List<String> _speechModels = [];
   final Map<String, TextEditingController> _keys = {
     'anthropic': TextEditingController(),
     'openai': TextEditingController(),
@@ -162,8 +166,48 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Future<void> _loadModels() async {
+    final key = _keys['openai']!.text.trim();
+    if (key.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('請先貼上 OpenAI API key')));
+      return;
+    }
+    setState(() => _loadingModels = true);
+    try {
+      final r = await OpenAIResponsesProvider.listModels(key);
+      if (mounted) {
+        setState(() {
+          _textModels = r.text;
+          _speechModels = r.speech;
+        });
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => _loadingModels = false);
+    }
+  }
+
+  Widget _modelPicker(String label, String current, List<String> options, void Function(String) onChanged) {
+    final items = {current, ...options}.toList();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: DropdownButtonFormField<String>(
+        key: ValueKey('$label${items.length}'),
+        initialValue: current,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+        items: [for (final m in items) DropdownMenuItem(value: m, child: Text(m))],
+        onChanged: (v) {
+          if (v != null) setState(() => onChanged(v));
+        },
+      ),
+    );
+  }
+
   Widget _meetingCard(AppSettings s) {
     final on = s.isMeetingPreset;
+    final textModel = _models[TextProviderKind.openAI]!;
     return Card(
       color: Theme.of(context).colorScheme.primaryContainer,
       child: Padding(
@@ -177,6 +221,18 @@ class _SettingsPageState extends State<SettingsPage> {
                 '每 30 秒更新重點。用 ChatGPT（OpenAI）API，大約每個鐘 US\$0.5 至 1，只係錄緊先收錢。'),
             const SizedBox(height: 8),
             _keyField('OpenAI API key', 'openai', 'https://platform.openai.com/api-keys'),
+            Row(children: [
+              const Expanded(child: Text('模型（撳右邊掣攞返你個戶口用得嘅模型）')),
+              TextButton.icon(
+                onPressed: _loadingModels ? null : _loadModels,
+                icon: const Icon(Icons.refresh),
+                label: Text(_loadingModels ? '載入中…' : '載入模型列表'),
+              ),
+            ]),
+            _modelPicker('翻譯同重點用嘅模型', textModel.text.isEmpty ? TextProviderKind.openAI.defaultModel : textModel.text,
+                _textModels, (v) => textModel.text = v),
+            _modelPicker('聽寫（語音轉文字）用嘅模型', s.openAISpeechModel, _speechModels, (v) => s.openAISpeechModel = v),
+            const Text('提示：翻譯要快，揀名有「mini」或者「instant」嘅模型；想重點寫得好啲，揀大啲嘅模型，但會慢啲同貴啲。'),
             _dropdown('你講中文時譯做', s.counterpart, const [TranslationTarget.english, TranslationTarget.korean],
                 (v) => v.label, (v) => s.counterpart = v),
             const SizedBox(height: 4),
@@ -212,6 +268,11 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 _meetingCard(s),
                 const SizedBox(height: 16),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('其他模式（進階）'),
+                  subtitle: const Text('本機離線、其他 AI 等，一般唔使改。'),
+                  children: [
                 Card(
                   child: SwitchListTile(
                     title: const Text('AI 模式（AI Empower）'),
@@ -275,6 +336,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         'DeepSeek 嘅伺服器喺中國，敏感內容請小心。'),
                   ),
                 ],
+                  ],
+                ),
               ],
             ),
     );

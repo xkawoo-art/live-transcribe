@@ -49,6 +49,7 @@ class ProviderFactory {
           source: SpeechSource.openAI,
           apiKey: await _key('openai', 'ChatGPT（OpenAI）'),
           language: s.language,
+          openAIModel: s.openAISpeechModel,
         );
       case SpeechSource.gemini:
         return CloudSpeechEngine(
@@ -77,7 +78,7 @@ class ProviderFactory {
       case TextProviderKind.claude:
         return ClaudeProvider(apiKey: await _key('anthropic', 'Claude'), model: model);
       case TextProviderKind.openAI:
-        return OpenAICompatibleProvider.openAI(apiKey: await _key('openai', 'ChatGPT（OpenAI）'), model: model);
+        return OpenAIResponsesProvider(apiKey: await _key('openai', 'ChatGPT（OpenAI）'), model: model);
       case TextProviderKind.gemini:
         return GeminiProvider(apiKey: await _key('gemini', 'Gemini'), model: model);
       case TextProviderKind.deepSeek:

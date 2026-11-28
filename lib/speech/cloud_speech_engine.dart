@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../ai/cloud_providers.dart';
 import '../core/settings.dart';
 import 'speech_engine.dart';
 import 'wav.dart';
@@ -15,12 +16,14 @@ class CloudSpeechEngine implements SpeechEngine {
     required this.apiKey,
     required this.language,
     this.geminiModel = 'gemini-2.5-flash',
+    this.openAIModel = 'gpt-4o-transcribe',
   });
 
   final SpeechSource source;
   final String apiKey;
   final SpeechLanguage language;
   final String geminiModel;
+  final String openAIModel;
 
   final StreamController<String> _out = StreamController<String>.broadcast();
   final List<Future<void>> _pending = [];
@@ -61,7 +64,7 @@ class CloudSpeechEngine implements SpeechEngine {
   Duration _frameTime(int frames) => Duration(milliseconds: frames * 20);
 
   @override
-  String get label => source == SpeechSource.openAI ? 'ChatGPT 語音' : 'Gemini 語音';
+  String get label => source == SpeechSource.openAI ? 'ChatGPT 語音（$openAIModel）' : 'Gemini 語音';
 
   @override
   Stream<String> get transcript => _out.stream;
@@ -175,7 +178,7 @@ class CloudSpeechEngine implements SpeechEngine {
   Future<String> _openAI(Uint8List wav) async {
     final req = http.MultipartRequest('POST', Uri.parse('https://api.openai.com/v1/audio/transcriptions'))
       ..headers['Authorization'] = 'Bearer $apiKey'
-      ..fields['model'] = 'gpt-4o-transcribe'
+      ..fields['model'] = openAIModel
       ..files.add(http.MultipartFile.fromBytes('file', wav, filename: 'chunk.wav'));
     if (language.prompt != null) req.fields['prompt'] = language.prompt!;
     // 中文同自動偵測唔指定語言，其他語言（英、法、德、西、越、印尼、馬來）就指定。
@@ -184,7 +187,7 @@ class CloudSpeechEngine implements SpeechEngine {
     }
     final res = await http.Response.fromStream(await req.send());
     if (res.statusCode != 200) {
-      throw Exception('OpenAI 語音錯誤 ${res.statusCode}: ${res.body}');
+      throw Exception('OpenAI 語音錯誤 ${res.statusCode}：${openAIErrorMessage(utf8.decode(res.bodyBytes))}');
     }
     final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
     return j['text'] as String? ?? '';

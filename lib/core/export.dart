@@ -59,6 +59,19 @@ class Exporter {
     }
   }
 
+  /// 電腦版：存去「文件／即時逐字稿」資料夾，回傳檔案。
+  static Future<File> saveToDocuments(Recording r, ExportFormat f) async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory('${docs.path}${Platform.pathSeparator}即時逐字稿');
+    await dir.create(recursive: true);
+    final safe = r.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final file = File('${dir.path}${Platform.pathSeparator}$safe.${f.name}');
+    await file.writeAsString(render(r, f));
+    return file;
+  }
+
+  static bool get isDesktop => Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
   static Future<File> writeTemp(Recording r, ExportFormat f) async {
     final dir = await getTemporaryDirectory();
     final safe = r.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
