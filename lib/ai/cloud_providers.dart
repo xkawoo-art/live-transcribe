@@ -197,12 +197,28 @@ class OpenAIResponsesProvider extends TextProvider {
       ..sort((a, b) => b.compareTo(a));
     const notText = ['audio', 'realtime', 'transcribe', 'tts', 'image', 'embedding', 'search', 'moderation',
         'dall', 'whisper', 'codex', 'computer', 'sora', 'deep-research'];
+    // 收埋有日期嘅舊版本（例如 gpt-4.1-mini-2025-04-14），只留主要名。
+    final dated = RegExp(r'-\d{4}-\d{2}-\d{2}$|-\d{4}$|preview');
     final text = ids
         .where((id) => (id.startsWith('gpt') || RegExp(r'^o\d').hasMatch(id)) && !notText.any(id.contains))
+        .where((id) => !dated.hasMatch(id))
         .toList();
     final speech = ids.where((id) => id.contains('transcribe') || id == 'whisper-1').toList();
     return (text: text, speech: speech);
   }
+}
+
+/// 模型名旁邊嘅簡單說明，等人易啲揀。
+String openAIModelHint(String id) {
+  if (id.contains('transcribe') || id == 'whisper-1') {
+    if (id.contains('diarize')) return '分辨講者';
+    return id.contains('mini') ? '平啲、快啲' : '準啲（建議）';
+  }
+  if (id.contains('chat-latest')) return '同 ChatGPT「Instant」差唔多';
+  if (id.contains('nano')) return '最快最平，質素一般';
+  if (id.contains('mini')) return '快、平（建議翻譯用）';
+  if (id.contains('pro')) return '最強但好貴好慢，唔建議';
+  return '強啲，慢啲貴啲';
 }
 
 /// 由 OpenAI 錯誤回覆抽出人睇得明嘅訊息。

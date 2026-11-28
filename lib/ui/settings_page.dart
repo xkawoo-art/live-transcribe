@@ -211,7 +211,7 @@ class _SettingsPageState extends State<SettingsPage> {
         initialValue: current,
         isExpanded: true,
         decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
-        items: [for (final m in items) DropdownMenuItem(value: m, child: Text(m))],
+        items: [for (final m in items) DropdownMenuItem(value: m, child: Text('$m　（${openAIModelHint(m)}）'))],
         onChanged: (v) {
           if (v != null) setState(() => onChanged(v));
         },
